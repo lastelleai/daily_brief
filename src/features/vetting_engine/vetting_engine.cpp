@@ -470,8 +470,8 @@ ScoreResult evaluate_prime_award(const PrimeRecord& record, const AppConfig& cfg
         return make_rejection({"Below FAR 52.219-9 threshold (" + format_money_exact(amount) + " < " +
                                format_money_exact(targeting.prime_min_award_amount) + ")"});
     }
-    if (amount > targeting.prime_max_award_amount) {
-        return make_rejection({"Mega-award exceeds actionable cap (" + format_money_exact(amount) + ")", "SLOW_BURN"});
+    if (targeting.prime_max_award_amount > 0.0 && amount > targeting.prime_max_award_amount) {
+        return make_rejection({"Mega-award exceeds configured cap (" + format_money_exact(amount) + ")", "SLOW_BURN"});
     }
 
     if (has_excluded_psc(psc, vet.excluded_psc_prefixes)) {
@@ -503,11 +503,11 @@ ScoreResult evaluate_prime_award(const PrimeRecord& record, const AppConfig& cfg
         res.reasons.push_back("Prime Quota Sweet Spot (" + format_money_exact(amount) +
                               ") - FAR 52.219-9 SDVOSB mandate & active staffing window");
     } else if (amount > 75000000.0) {
-        res.score += 18;
-        res.reasons.push_back("Large Prime Award (" + format_money_exact(amount) +
-                              ") - FAR 52.219-9 SDVOSB subcontracting mandate");
+        res.score += 20;
+        res.reasons.push_back("Large Multi-Year Prime Award (" + format_money_exact(amount) +
+                              ") - major FAR 52.219-9 SDVOSB subcontracting mandate");
     } else {
-        res.score += 16;
+        res.score += 18;
         res.reasons.push_back("Agile Prime/Subprime Award (" + format_money_exact(amount) +
                               ") - fast decision cycle + FAR 52.219-9 applies");
     }

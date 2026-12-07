@@ -56,7 +56,6 @@ std::vector<SamRecord> fetch_sam_opportunities(const TargetingConfig& targeting,
 
     std::string ptypes =
         targeting.sam_procurement_types.empty() ? "r,p,k,o,s,a" : join_csv(targeting.sam_procurement_types);
-    std::string ccode = join_csv(targeting.psc_codes);
     std::string limit_str = std::to_string(std::clamp(options.limit_per_naics, 1, 100));
 
     std::set<std::string> seen_ids;
@@ -70,9 +69,6 @@ std::vector<SamRecord> fetch_sam_opportunities(const TargetingConfig& targeting,
                                           {"ptype", ptypes},
                                           {"limit", limit_str},
                                           {"offset", "0"}};
-        if (!ccode.empty()) {
-            params.push_back({"ccode", ccode});
-        }
 
         HttpRequest req;
         req.method = "GET";

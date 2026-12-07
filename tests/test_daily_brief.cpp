@@ -144,6 +144,13 @@ void test_vetting_gates_and_lanes(const brief::AppConfig& cfg) {
     brief::PrimeRecord small_prime = prime;
     small_prime.award_amount = 200000.0;
     assert(brief::evaluate_prime_award(small_prime, cfg).excluded);
+
+    brief::PrimeRecord mega_prime = prime;
+    mega_prime.award_amount = 250000000.0;
+    brief::ScoreResult mega_res = brief::evaluate_prime_award(mega_prime, cfg);
+    assert(!mega_res.excluded);
+    assert(mega_res.pathway == "SUBCONTRACT_ONLY");
+    assert(mega_res.score >= 70);
 }
 
 void test_radars_and_entity_matching(const brief::AppConfig& cfg) {
@@ -159,7 +166,9 @@ void test_radars_and_entity_matching(const brief::AppConfig& cfg) {
     assert(lm.has_value());
     assert(lm->canonical_name == "Lockheed Martin");
 
-    brief::HttpTransportFn mock_prime_http = [](const brief::HttpRequest& req) {
+    int prime_queries = 0;
+    brief::HttpTransportFn mock_prime_http = [&](const brief::HttpRequest& req) {
+        ++prime_queries;
         assert(req.method == "POST");
         lastelle::JsonValue body = lastelle::JsonValue::parse(req.body);
         const lastelle::JsonValue* filters = body.get("filters");
@@ -170,19 +179,23 @@ void test_radars_and_entity_matching(const brief::AppConfig& cfg) {
         resp.ok = true;
         resp.status_code = 200;
         resp.body =
-            R"({"results":[{"Award ID":"W12345","Recipient Name":"BOOZ ALLEN HAMILTON INC","Start Date":"2026-12-01","End Date":"2028-12-01","Award Amount":18500000,"Awarding Agency":"Department of Defense","Awarding Sub Agency":"Department of the Army","Description":"AI security and post-quantum modernization","NAICS Code":"541512","PSC":"DJ01","generated_internal_id":"CONT_AWD_W12345"}]})";
+            R"({"results":[{"Award ID":"W12345","Recipient Name":"BOOZ ALLEN HAMILTON INC","Start Date":"2026-12-01","End Date":"2028-12-01","Award Amount":18500000,"Awarding Agency":"Department of Defense","Awarding Sub Agency":"Department of the Army","Description":"AI security and post-quantum modernization","NAICS":{"code":"541512","description":"COMPUTER SYSTEMS DESIGN SERVICES"},"PSC":{"code":"DJ01","description":"IT AND TELECOM"},"generated_internal_id":"CONT_AWD_W12345"}]})";
         return resp;
     };
     brief::PrimeFetchOptions p_opt;
     p_opt.anchor_date = {2026, 12, 7};
     p_opt.has_anchor_date = true;
     auto primes = brief::fetch_recent_prime_awards(cfg.targeting, p_opt, mock_prime_http);
+    assert(prime_queries == 2);
     assert(primes.size() == 1);
     assert(primes[0].sblo_prime_name == "Booz Allen Hamilton");
     assert(primes[0].record_id == "PRIME-W12345");
+    assert(primes[0].naics_code == "541512");
+    assert(primes[0].psc_code == "DJ01");
 
     brief::HttpTransportFn mock_sam_http = [](const brief::HttpRequest& req) {
         assert(req.method == "GET");
+        assert(req.url.find("ccode=") == std::string::npos);
         brief::HttpResponse resp;
         resp.ok = true;
         resp.status_code = 200;
