@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cerrno>
 #include <chrono>
+#include <condition_variable>
 #include <cstring>
 #include <ctime>
 #include <iostream>
@@ -182,9 +183,48 @@ class FdGuard {
     int fd_ = -1;
 };
 
-std::mutex& audit_process_mutex() {
-    static std::mutex mu;
-    return mu;
+class IoGate {
+  public:
+    void acquire() {
+        std::unique_lock<std::mutex> lock(mu_);
+        cv_.wait(lock, [this]() { return !busy_; });
+        busy_ = true;
+    }
+
+    void release() {
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            busy_ = false;
+        }
+        cv_.notify_one();
+    }
+
+  private:
+    std::mutex mu_;
+    std::condition_variable cv_;
+    bool busy_ = false;
+};
+
+class IoGateGuard {
+  public:
+    explicit IoGateGuard(IoGate& gate) : gate_(gate) { gate_.acquire(); }
+    ~IoGateGuard() {
+        try {
+            gate_.release();
+        } catch (const std::exception& ex) {
+            std::cerr << "audit io gate release error: " << ex.what() << '\n';
+        }
+    }
+    IoGateGuard(const IoGateGuard&) = delete;
+    IoGateGuard& operator=(const IoGateGuard&) = delete;
+
+  private:
+    IoGate& gate_;
+};
+
+IoGate& audit_process_gate() {
+    static IoGate gate;
+    return gate;
 }
 
 std::mutex& telemetry_stderr_mutex() {
@@ -224,7 +264,7 @@ struct LockedFileSpec {
 
 class LockedRegularFile {
   public:
-    explicit LockedRegularFile(const LockedFileSpec& spec) : thread_lock_(audit_process_mutex()) {
+    explicit LockedRegularFile(const LockedFileSpec& spec) : thread_gate_(audit_process_gate()) {
         fd_ = open_strict_regular_fd(spec.path, spec.flags, spec.mode);
         struct flock fl{};
         fl.l_type = spec.exclusive ? F_WRLCK : F_RDLCK;
@@ -256,7 +296,7 @@ class LockedRegularFile {
     int get() const { return fd_; }
 
   private:
-    std::unique_lock<std::mutex> thread_lock_;
+    IoGateGuard thread_gate_;
     int fd_ = -1;
 };
 
