@@ -14,11 +14,11 @@
     "held_vehicles": []
   },
   "revenue_goals": {
-    "annual_target_usd": 500000,
-    "quarterly_target_usd": 125000,
-    "ideal_subcontract_slice_usd": 250000,
-    "ideal_direct_contract_min_usd": 50000,
-    "ideal_direct_contract_max_usd": 2500000
+    "annual_target_usd": 10000000,
+    "quarterly_target_usd": 2500000,
+    "ideal_subcontract_slice_usd": 1000000,
+    "ideal_direct_contract_min_usd": 250000,
+    "ideal_direct_contract_max_usd": 10000000
   },
   "alerts": {
     "recipient_email": "damien@lastelle.ai",
