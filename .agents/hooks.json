@@ -1,0 +1,16 @@
+{
+  "lastelle-governance-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./governance/bin/lastelle-gate --hook --policy policy/controls.json",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,2 @@
+#!/bin/sh
+exec ./governance/bin/lastelle-gate --scan . --policy policy/controls.json

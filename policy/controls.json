@@ -1,0 +1,90 @@
+{
+  "standard": "Lastelle Engineering Standard",
+  "version": "2.0.0",
+  "allowed_markdown_basenames": [
+    "AGENTS.md",
+    "FEATURE_MAP.md"
+  ],
+  "allowed_markdown_prefixes": [],
+  "protected_path_prefixes": [
+    ".agents/",
+    ".git/hooks/",
+    "policy/",
+    "governance/"
+  ],
+  "protected_exact_files": [
+    "AGENTS.md",
+    "Makefile"
+  ],
+  "forbidden_command_patterns": [
+    "rm -rf",
+    "rm -fr",
+    "git reset --hard",
+    "git clean -fd",
+    "chmod -R",
+    "chown ",
+    "mkfs",
+    "dd if=",
+    "--no-verify"
+  ],
+  "forbidden_timer_tokens": [
+    "std::this_thread::sleep_for",
+    "std::this_thread::sleep_until",
+    "usleep(",
+    "nanosleep(",
+    "sleep(",
+    "setTimeout(",
+    "setInterval(",
+    "http-equiv=\"refresh\"",
+    "http-equiv='refresh'"
+  ],
+  "forbidden_antipattern_tokens": [
+    "TODO",
+    "FIXME",
+    "HACK",
+    "WORKAROUND",
+    "NOLINT",
+    "NOLINTNEXTLINE",
+    "NOLINTBEGIN",
+    "diagnostic ignored",
+    "system("
+  ],
+  "approved_external_headers": [
+    "sqlite3.h",
+    "curl/curl.h"
+  ],
+  "max_includes_per_file": 16,
+  "max_virtual_declarations_per_file": 2,
+  "max_inheritance_per_file": 2,
+  "forbidden_abstraction_patterns": [
+    "AbstractFactory",
+    "FactoryFactory",
+    "ManagerImpl",
+    "ServiceProxy",
+    "BaseWrapper",
+    "GenericHandler"
+  ],
+  "controls": [
+    { "id": "GOV-001", "rule": "Unauthorized filesystem access denied outside workspace root." },
+    { "id": "GOV-002", "rule": "Unauthorized destructive operations denied." },
+    { "id": "GOV-003", "rule": "Unauthorized architectural or protected path changes denied." },
+    { "id": "GOV-004", "rule": "Cross-feature imports prohibited (Dune organic architecture)." },
+    { "id": "GOV-005", "rule": "Process-boundary and layer-inversion imports prohibited." },
+    { "id": "GOV-006", "rule": "Unapproved third-party dependencies prohibited." },
+    { "id": "GOV-007", "rule": "Application-level timer workarounds prohibited." },
+    { "id": "GOV-008", "rule": "Code comments and #if 0 dead blocks prohibited." },
+    { "id": "GOV-009", "rule": "Unsolicited Markdown files prohibited outside allowlist." },
+    { "id": "GOV-010", "rule": "Unnecessary abstractions prohibited (bounded include fan-in, virtuals, inheritance, wrapper classes)." },
+    { "id": "GOV-011", "rule": "Quick fixes and workaround markers prohibited." },
+    { "id": "GOV-012", "rule": "Verification bypasses and diagnostic suppressions prohibited." },
+    { "id": "GOV-013", "rule": "Unauthorized governance or permission modifications prohibited." },
+    { "id": "GOV-014", "rule": "Unverified or failing implementations blocked from acceptance; PreToolUse hook fails closed." },
+    { "id": "GOV-015", "rule": "Known anti-patterns blocked mechanically from replication." },
+    { "id": "ARCH-001", "rule": "All production C/C++ files must live in Dune zones: src/framework/, src/features/<name>/, or src/app/." },
+    { "id": "ARCH-002", "rule": "Physical header and symbol ownership enforced: no cross-feature includes or linkage (verified via nm), duplicate/shadowing headers, symlinks/hardlinks in src/, UTF-8 BOM, digraph/trigraph/spliced includes, or macro-expanded #include directives." },
+    { "id": "ARCH-003", "rule": "Header #include graph must be strictly acyclic." },
+    { "id": "ARCH-004", "rule": "Feature private headers (internal/ or *_internal.hpp) cannot be included outside their owning feature." },
+    { "id": "ARCH-005", "rule": "Layer and subsystem isolation: framework cannot depend on features/app; features cannot depend on app; rendering cannot import private ipc." },
+    { "id": "ARCH-006", "rule": "Module dependency graph must resolve strictly against valid search paths and reject invalid repo roots." }
+  ]
+}

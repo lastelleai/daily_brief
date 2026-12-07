@@ -1,0 +1,13 @@
+build/
+bin/
+governance/build/
+governance/bin/
+data/
+reports/
+packages/
+.DS_Store
+*.o
+*.db
+*.db-wal
+*.db-shm
+*.jsonl

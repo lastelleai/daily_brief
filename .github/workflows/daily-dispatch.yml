@@ -1,0 +1,79 @@
+name: Lastelle AI Daily Federal Dispatch
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      include_seen:
+        description: "Include previously emailed leads in this edition"
+        type: boolean
+        default: false
+      send_if_empty:
+        description: "Send edition even if zero new vetted leads appear"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  daily-dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Lastelle AI Daily Brief
+        uses: actions/checkout@v4
+
+      - name: Install C++20 governance and transport dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang clang-format clang-tidy llvm libsqlite3-dev libcurl4-openssl-dev
+
+      - name: Build and verify under replicated governance
+        run: make -j4 test
+
+      - name: Restore deduplication SQLite database
+        uses: actions/cache/restore@v4
+        with:
+          path: data/tracker.db
+          key: tracker-db-${{ github.run_id }}
+          restore-keys: |
+            tracker-db-
+
+      - name: Run governed C++20 SAM.gov and Prime Radar
+        env:
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL || 'damien@lastelle.ai' }}
+          SAM_API_KEY: ${{ secrets.SAM_API_KEY }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT || '587' }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM: ${{ secrets.RESEND_FROM }}
+          LASTELLE_UEI: ${{ secrets.LASTELLE_UEI }}
+          LASTELLE_CAGE: ${{ secrets.LASTELLE_CAGE }}
+        run: |
+          ARGS="--email"
+          if [ "${{ inputs.include_seen }}" = "true" ]; then
+            ARGS="$ARGS --include-seen"
+          fi
+          if [ "${{ inputs.send_if_empty }}" = "true" ]; then
+            ARGS="$ARGS --send-if-empty"
+          fi
+          ./bin/lastelle-brief scan $ARGS
+
+      - name: Save deduplication SQLite database
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/tracker.db
+          key: tracker-db-${{ github.run_id }}
+
+      - name: Upload daily broadsheet artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lastelle-brief-${{ github.run_id }}
+          path: reports/digest_*
+          retention-days: 30
