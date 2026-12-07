@@ -1,0 +1,62 @@
+name: Lastelle AI Daily Brief CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Lastelle AI Daily Brief
+        uses: actions/checkout@v5
+
+      - name: Install C++20 governance and build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang clang-format clang-tidy llvm libsqlite3-dev libcurl4-openssl-dev
+
+      - name: Build and verify under replicated governance
+        run: |
+          make -j4 test
+          make -C governance verify
+
+      - name: Verify release binary linkage and integrity
+        run: |
+          ldd bin/lastelle-brief
+          ./bin/lastelle-brief --help >/dev/null
+          (cd bin && sha256sum lastelle-brief > lastelle-brief.sha256)
+          cat bin/lastelle-brief.sha256
+
+      - name: Publish verified Linux binary to rolling release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="verified-linux-x86_64"
+          TITLE="Verified Linux x86_64 Binary"
+          NOTES="Governed C++20 release binary verified by CI for commit ${GITHUB_SHA}."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            git tag -f "$TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$TAG" --force
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
+            gh release upload "$TAG" bin/lastelle-brief bin/lastelle-brief.sha256 --clobber
+          else
+            gh release create "$TAG" bin/lastelle-brief bin/lastelle-brief.sha256 \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --latest
+          fi

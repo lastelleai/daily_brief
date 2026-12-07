@@ -1,9 +1,6 @@
 name: Lastelle AI Daily Federal Dispatch
 
 on:
-  push:
-    branches:
-      - main
   schedule:
     - cron: "0 2 * * *"
   workflow_dispatch:
@@ -20,25 +17,34 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: daily-dispatch
+  cancel-in-progress: false
+
 jobs:
   daily-dispatch:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Lastelle AI Daily Brief
-        uses: actions/checkout@v4
+      - name: Checkout runtime config and brand assets
+        uses: actions/checkout@v5
 
-      - name: Install C++20 governance and transport dependencies
+      - name: Fetch and verify pre-built Linux binary
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang clang-format clang-tidy llvm libsqlite3-dev libcurl4-openssl-dev
-
-      - name: Build and verify under replicated governance
-        run: make -j4 test
+          mkdir -p bin data reports
+          gh release download verified-linux-x86_64 \
+            --pattern "lastelle-brief" \
+            --pattern "lastelle-brief.sha256" \
+            --dir bin \
+            --clobber
+          (cd bin && sha256sum -c lastelle-brief.sha256)
+          chmod +x bin/lastelle-brief
 
       - name: Restore deduplication SQLite database
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
-          path: data/tracker.db
+          path: data
           key: tracker-db-${{ github.run_id }}
           restore-keys: |
             tracker-db-
@@ -57,25 +63,40 @@ jobs:
           LASTELLE_UEI: ${{ secrets.LASTELLE_UEI }}
           LASTELLE_CAGE: ${{ secrets.LASTELLE_CAGE }}
         run: |
-          ARGS="--email"
+          set -- scan --email
           if [ "${{ inputs.include_seen }}" = "true" ]; then
-            ARGS="$ARGS --include-seen"
+            set -- "$@" --include-seen
           fi
-          if [ "${{ inputs.send_if_empty }}" = "true" ] || [ "${{ github.event_name }}" = "push" ]; then
-            ARGS="$ARGS --send-if-empty"
+          if [ "${{ inputs.send_if_empty }}" = "true" ]; then
+            set -- "$@" --send-if-empty
           fi
-          ./bin/lastelle-brief scan $ARGS
+          ./bin/lastelle-brief "$@"
+
+      - name: Check runtime outputs
+        id: outputs
+        if: always()
+        run: |
+          if [ -f data/tracker.db ]; then
+            echo "has_db=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_db=false" >> "$GITHUB_OUTPUT"
+          fi
+          if compgen -G "reports/digest_*" >/dev/null; then
+            echo "has_reports=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_reports=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Save deduplication SQLite database
-        if: always()
-        uses: actions/cache/save@v4
+        if: always() && steps.outputs.outputs.has_db == 'true'
+        uses: actions/cache/save@v5
         with:
-          path: data/tracker.db
+          path: data
           key: tracker-db-${{ github.run_id }}
 
       - name: Upload daily broadsheet artifact
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: always() && steps.outputs.outputs.has_reports == 'true'
+        uses: actions/upload-artifact@v6
         with:
           name: lastelle-brief-${{ github.run_id }}
           path: reports/digest_*

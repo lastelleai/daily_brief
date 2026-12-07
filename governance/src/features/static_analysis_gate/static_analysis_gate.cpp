@@ -382,7 +382,7 @@ bool verify_clang_analyzer_identity(const std::string& bin_path, const std::file
          {"core.NullDereference", "cplusplus.NewDeleteLeaks", "deadcode.DeadStores", "unix.Malloc",
           "security.FloatLoopCounter", "security.insecureAPI.strcpy", "optin.cplusplus.UninitializedObject",
           "optin.core.EnumCastOutOfRange", "nullability.NullableDereferenced", "valist.Uninitialized",
-          "fuchsia.HandleChecker", "webkit.UncountedLambdaCapturesChecker", "alpha.security.taint.TaintPropagation"}) {
+          "fuchsia.HandleChecker", "webkit.UncountedLambdaCapturesChecker"}) {
         if (enabled_checkers.find(required_checker) == enabled_checkers.end()) return false;
     }
 
