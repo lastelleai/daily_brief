@@ -778,17 +778,17 @@ void run_clang_analyze_on_target(const AnalyzerContext& ctx, const AnalysisTarge
     std::filesystem::path tmp_plist_path =
         ctx.tmp_dir / ("lastelle_analyze_" + std::to_string(getpid()) + "_" + std::to_string(target.seq) + ".plist");
 
-    std::vector<std::string> analyze_argv = {ctx.clang_bin,
-                                             "-std=c++20",
-                                             "--analyze",
-                                             "-isysroot",
-                                             ctx.sdk_path,
-                                             "-Xanalyzer",
-                                             kClangAnalyzerExtraPackages,
-                                             "-Xanalyzer",
-                                             "-analyzer-output=text",
-                                             "-Xanalyzer",
-                                             "-analyzer-werror"};
+    std::vector<std::string> analyze_argv = {ctx.clang_bin, "-std=c++20", "--analyze"};
+    if (!ctx.sdk_path.empty()) {
+        analyze_argv.emplace_back("-isysroot");
+        analyze_argv.push_back(ctx.sdk_path);
+    }
+    analyze_argv.emplace_back("-Xanalyzer");
+    analyze_argv.emplace_back(kClangAnalyzerExtraPackages);
+    analyze_argv.emplace_back("-Xanalyzer");
+    analyze_argv.emplace_back("-analyzer-output=text");
+    analyze_argv.emplace_back("-Xanalyzer");
+    analyze_argv.emplace_back("-analyzer-werror");
     if (target.is_header_wrapper) {
         analyze_argv.emplace_back("-Xanalyzer");
         analyze_argv.emplace_back("-analyzer-opt-analyze-headers");
@@ -831,9 +831,11 @@ void run_clang_tidy_on_target(const AnalyzerContext& ctx, const AnalysisTarget& 
                                           "--use-color=false",
                                           target.tu_path.string(),
                                           "--",
-                                          "-std=c++20",
-                                          "-isysroot",
-                                          ctx.sdk_path};
+                                          "-std=c++20"};
+    if (!ctx.sdk_path.empty()) {
+        tidy_argv.emplace_back("-isysroot");
+        tidy_argv.push_back(ctx.sdk_path);
+    }
     tidy_argv.insert(tidy_argv.end(), target.inc_flags.begin(), target.inc_flags.end());
 
     ExecResult tidy_res = run_exec_capture(tidy_argv, &ctx.tmp_dir);
@@ -927,11 +929,13 @@ std::vector<Diagnostic> analyze_repo_static(const std::string& repo_root, const 
     }
 
     std::string sdk_path = resolve_sdk_path(opts.sdk_path, run_tmp_dir.path);
+#if defined(__APPLE__)
     if (sdk_path.empty()) {
         diags.push_back({"GOV-014", "sdk", 0, 0, "Unable to resolve macOS SDK path via xcrun (failing closed).",
                          "Install Xcode Command Line Tools so xcrun --show-sdk-path succeeds."});
         return diags;
     }
+#endif
 
     ec.clear();
     if (std::filesystem::exists(root / ".clang-tidy", ec) && !ec) {

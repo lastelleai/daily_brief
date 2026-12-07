@@ -260,10 +260,12 @@ int cmd_scan(const std::vector<std::string>& args) {
     }
 
     bool email_sent = false;
+    bool email_attempted = false;
     if (opt.send_email) {
         if (sam_digest.empty() && prime_digest.empty() && !opt.send_if_empty) {
             std::cout << "  Email skipped: zero new vetted high-signal leads.\n";
         } else {
+            email_attempted = true;
             brief::EmailDispatchInput mail_in;
             mail_in.recipient = recipient;
             mail_in.subject = edition.subject;
@@ -311,6 +313,9 @@ int cmd_scan(const std::vector<std::string>& args) {
         lastelle::append_audit_record(sink, audit);
     }
 
+    if (email_attempted && !email_sent) {
+        return 1;
+    }
     return 0;
 }
 

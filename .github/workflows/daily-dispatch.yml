@@ -1,6 +1,9 @@
 name: Lastelle AI Daily Federal Dispatch
 
 on:
+  push:
+    branches:
+      - main
   schedule:
     - cron: "0 2 * * *"
   workflow_dispatch:
@@ -58,7 +61,7 @@ jobs:
           if [ "${{ inputs.include_seen }}" = "true" ]; then
             ARGS="$ARGS --include-seen"
           fi
-          if [ "${{ inputs.send_if_empty }}" = "true" ]; then
+          if [ "${{ inputs.send_if_empty }}" = "true" ] || [ "${{ github.event_name }}" = "push" ]; then
             ARGS="$ARGS --send-if-empty"
           fi
           ./bin/lastelle-brief scan $ARGS
