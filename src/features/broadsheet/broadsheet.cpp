@@ -130,6 +130,18 @@ std::string strip_dept_prefix(const std::string& agency) {
     return agency.empty() ? "Federal" : agency;
 }
 
+std::string format_prime_amount_short(const TrackedRecord& item) {
+    if (item.amount > 0.0) return format_money_short(item.amount);
+    std::string ctype = trim_ascii(item.payload.get_string("contract_type"));
+    if (!ctype.empty() && ctype.size() <= 16) return ctype + " Parent";
+    return "IDIQ/GWAC Parent";
+}
+
+std::string format_prime_amount_prose(const TrackedRecord& item) {
+    if (item.amount > 0.0) return format_money_prose(item.amount);
+    return "new multi-year IDIQ/GWAC parent";
+}
+
 struct HeadlineDeck {
     std::string headline;
     std::string deck;
@@ -152,11 +164,10 @@ HeadlineDeck build_headline_deck(const std::vector<TrackedRecord>& sam_items,
     }
 
     if (!prime_items.empty() && !sam_items.empty()) {
-        std::string plural = sam_items.size() == 1 ? "" : "s";
         return {"Defense Awards Put " + join_names(top_two) + " on Veteran Quota Watch",
-                number_word(prime_items.size(), true) + " new prime contracts totaling " +
-                    format_money_prose(total_val) + " and " + number_word(sam_items.size(), false) +
-                    " vetted SAM.gov filing" + plural + " open immediate lanes for Lastelle AI."};
+                number_word(prime_items.size(), true) + " prime contracts totaling " + format_money_prose(total_val) +
+                    " and " + number_word(sam_items.size(), false) + " vetted federal opportunit" +
+                    (sam_items.size() == 1 ? "y" : "ies") + " open immediate lanes for Lastelle AI."};
     }
     if (!prime_items.empty()) {
         return {"Fresh Awards Open Veteran Subcontracting Windows at " + join_names(top_two),
@@ -198,7 +209,7 @@ std::string render_bar_figure(const std::vector<TrackedRecord>& prime_items,
                  << "<td align=\"right\" style=\"padding:5px 0 2px 8px;font-family:" << kSansFont
                  << ";font-size:11px;font-weight:700;color:#111111;white-space:nowrap;"
                     "font-variant-numeric:tabular-nums;\">"
-                 << html_escape(format_money_short(item.amount)) << "</td></tr>"
+                 << html_escape(format_prime_amount_short(item)) << "</td></tr>"
                  << "<tr><td colspan=\"2\" style=\"padding:0 0 6px 0;\">"
                  << "<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#e7e1d4\" "
                     "style=\"background-color:#e7e1d4;height:8px;\"><tr>"
@@ -286,17 +297,17 @@ std::string render_plain_text(const BroadsheetInput& input, const HeadlineDeck& 
     for (const auto& item : input.prime_items) {
         std::string ago = days_ago_short(item.payload.get_string("start_date"), input.edition_date);
         out << "- Open Now (awarded " << ago << "): " << clean_prime_name(item) << " - "
-            << format_money_short(item.amount) << " subcontract window\n";
+            << format_prime_amount_short(item) << " subcontract window\n";
     }
 
     out << "\nPRIMES UNDER QUOTA REVIEW (FAR 52.219-9)\n";
     if (input.prime_items.empty()) {
-        out << "- No new $750K-$150M prime awards matched core lanes today.\n";
+        out << "- No new prime awards matched core lanes today.\n";
     } else {
         for (const auto& item : input.prime_items) {
             std::string award_id = item.payload.get_string("award_id", {item.record_id});
             std::string portal = item.payload.get_string("sblo_portal_url", {item.url});
-            out << "- " << clean_prime_name(item) << " (" << format_money_short(item.amount) << ", " << item.agency
+            out << "- " << clean_prime_name(item) << " (" << format_prime_amount_short(item) << ", " << item.agency
                 << ", Award " << award_id << "): " << clean_snippet(item.payload.get_string("description"), 150)
                 << " Portal: " << portal << "\n";
         }
@@ -418,7 +429,7 @@ BroadsheetOutput render_broadsheet(const BroadsheetInput& input) {
                       << ";font-size:11px;letter-spacing:0.03em;text-transform:uppercase;color:#111111;\">"
                       << "Open Now &middot; " << html_escape(ago) << "</strong><br><a href=\"" << html_escape(portal)
                       << "\" style=\"color:#111111;text-decoration:none;\">" << html_escape(clean_prime_name(item))
-                      << " (" << html_escape(format_money_short(item.amount)) << ") staffing window</a></div>";
+                      << " (" << html_escape(format_prime_amount_short(item)) << ") staffing window</a></div>";
     }
     if (input.sam_items.empty() && input.prime_items.empty()) {
         timeline_html << "<div style=\"font-family:" << kSerifFont
@@ -433,7 +444,7 @@ BroadsheetOutput render_broadsheet(const BroadsheetInput& input) {
     if (!input.prime_items.empty()) {
         const auto& top = input.prime_items.front();
         lead_p1 << "Fresh federal contract awards led by <strong>" << html_escape(clean_prime_name(top))
-                << "</strong>&#8217;s " << html_escape(format_money_prose(top.amount)) << " " << html_escape(top.agency)
+                << "</strong>&#8217;s " << html_escape(format_prime_amount_prose(top)) << " " << html_escape(top.agency)
                 << " win have triggered mandatory veteran subcontracting goals this cycle, opening Lastelle "
                    "AI&#8217;s fastest lane to billable defense and public-sector engineering.";
     } else if (!input.sam_items.empty()) {
@@ -467,7 +478,7 @@ BroadsheetOutput render_broadsheet(const BroadsheetInput& input) {
                        << ";font-size:16px;line-height:1.22;font-weight:700;color:#111111;margin:0 0 5px 0;\">"
                        << "<a href=\"" << html_escape(item.url) << "\" style=\"color:#111111;text-decoration:none;\">"
                        << html_escape(clean_prime_name(item)) << " Takes "
-                       << html_escape(format_money_short(item.amount))
+                       << html_escape(format_prime_amount_short(item))
                        << " Award</a></h3><p style=\"font-family:" << kSerifFont
                        << ";font-size:13.5px;line-height:1.48;color:#222222;margin:0 0 4px 0;\">"
                        << html_escape(clean_snippet(item.payload.get_string("description"), 130))

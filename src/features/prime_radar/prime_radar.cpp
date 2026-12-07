@@ -204,6 +204,7 @@ struct UsaQuerySpec {
     SimpleDate start_dt;
     SimpleDate end_dt;
     bool new_awards_only = false;
+    bool idv_parents = false;
     std::string sort_field;
     int limit = 50;
 };
@@ -216,19 +217,22 @@ std::string build_usaspending_payload(const TargetingConfig& targeting, const Us
         period["date_type"] = "new_awards_only";
     }
 
-    lastelle::JsonObject amt_obj;
-    amt_obj["lower_bound"] = targeting.prime_min_award_amount;
-    if (targeting.prime_max_award_amount > 0.0) {
-        amt_obj["upper_bound"] = targeting.prime_max_award_amount;
-    }
-
     lastelle::JsonObject filters;
     filters["time_period"] = lastelle::JsonArray{lastelle::JsonValue(std::move(period))};
-    filters["award_type_codes"] = lastelle::JsonArray{"A", "B", "C", "D"};
+    if (spec.idv_parents) {
+        filters["award_type_codes"] = lastelle::JsonArray{"IDV_A", "IDV_B", "IDV_B_A", "IDV_B_B", "IDV_B_C", "IDV_E"};
+    } else {
+        filters["award_type_codes"] = lastelle::JsonArray{"A", "B", "C", "D"};
+        lastelle::JsonObject amt_obj;
+        amt_obj["lower_bound"] = targeting.prime_min_award_amount;
+        if (targeting.prime_max_award_amount > 0.0) {
+            amt_obj["upper_bound"] = targeting.prime_max_award_amount;
+        }
+        filters["award_amounts"] = lastelle::JsonArray{lastelle::JsonValue(std::move(amt_obj))};
+    }
     if (!targeting.naics_codes.empty()) {
         filters["naics_codes"] = to_json_array(targeting.naics_codes);
     }
-    filters["award_amounts"] = lastelle::JsonArray{lastelle::JsonValue(std::move(amt_obj))};
     if (!targeting.psc_codes.empty()) {
         filters["psc_codes"] = to_json_array(targeting.psc_codes);
     }
@@ -236,9 +240,18 @@ std::string build_usaspending_payload(const TargetingConfig& targeting, const Us
     int bounded_limit = std::clamp(spec.limit, 1, 100);
     lastelle::JsonObject payload;
     payload["filters"] = lastelle::JsonValue(std::move(filters));
-    payload["fields"] = lastelle::JsonArray{
-        "Award ID",    "Recipient Name",      "Start Date", "End Date", "Award Amount",         "Awarding Agency",
-        "Description", "Awarding Sub Agency", "NAICS",      "PSC",      "generated_internal_id"};
+    payload["fields"] = lastelle::JsonArray{"Award ID",
+                                            "Recipient Name",
+                                            "Start Date",
+                                            "End Date",
+                                            "Award Amount",
+                                            "Contract Award Type",
+                                            "Awarding Agency",
+                                            "Description",
+                                            "Awarding Sub Agency",
+                                            "NAICS",
+                                            "PSC",
+                                            "generated_internal_id"};
     payload["page"] = 1;
     payload["limit"] = bounded_limit;
     payload["sort"] = spec.sort_field;
@@ -288,11 +301,14 @@ std::vector<PrimeRecord> fetch_recent_prime_awards(const TargetingConfig& target
     int days = options.lookback_days > 0 ? options.lookback_days : targeting.usaspending_lookback_days;
     SimpleDate start_dt = subtract_days(end_dt, days);
 
-    std::vector<UsaQuerySpec> queries = {{start_dt, end_dt, true, "Start Date", options.limit},
-                                         {start_dt, end_dt, false, "Award Amount", options.limit}};
+    std::vector<UsaQuerySpec> queries = {{start_dt, end_dt, true, false, "Start Date", options.limit},
+                                         {start_dt, end_dt, false, false, "Award Amount", options.limit},
+                                         {start_dt, end_dt, true, true, "Start Date", options.limit}};
 
     std::set<std::string> seen_ids;
     std::vector<PrimeRecord> out;
+    std::string last_error;
+    bool any_ok = false;
 
     for (const auto& q : queries) {
         HttpRequest req;
@@ -306,8 +322,10 @@ std::vector<PrimeRecord> fetch_recent_prime_awards(const TargetingConfig& target
 
         HttpResponse resp = transport ? transport(req) : perform_http_request(req);
         if (!resp.ok) {
-            throw std::runtime_error("USAspending query failed: " + resp.error);
+            last_error = resp.error;
+            continue;
         }
+        any_ok = true;
 
         lastelle::JsonValue doc = lastelle::JsonValue::parse(resp.body);
         const lastelle::JsonValue* results = doc.get("results");
@@ -332,6 +350,8 @@ std::vector<PrimeRecord> fetch_recent_prime_awards(const TargetingConfig& target
             rec.awarding_sub_agency = trim_ascii(row.get_string("Awarding Sub Agency"));
             rec.naics_code = extract_code_field(row, {"NAICS", "NAICS Code"});
             rec.psc_code = to_upper_ascii(extract_code_field(row, {"PSC", nullptr}));
+            rec.contract_type = trim_ascii(row.get_string("Contract Award Type"));
+            rec.is_idv_parent = q.idv_parents;
             rec.description = trim_ascii(row.get_string("Description"));
             rec.url = !rec.internal_id.empty() ? ("https://www.usaspending.gov/award/" + rec.internal_id)
                                                : "https://www.usaspending.gov/search";
@@ -350,6 +370,9 @@ std::vector<PrimeRecord> fetch_recent_prime_awards(const TargetingConfig& target
             }
             out.push_back(std::move(rec));
         }
+    }
+    if (!any_ok && !last_error.empty()) {
+        throw std::runtime_error("USAspending query failed: " + last_error);
     }
     return out;
 }

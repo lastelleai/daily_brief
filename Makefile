@@ -26,6 +26,7 @@ FW_OBJS := \
 FEAT_OBJS := \
 	$(BUILD_DIR)/features/prime_radar/prime_radar.o \
 	$(BUILD_DIR)/features/sam_radar/sam_radar.o \
+	$(BUILD_DIR)/features/federal_radar/federal_radar.o \
 	$(BUILD_DIR)/features/vetting_engine/vetting_engine.o \
 	$(BUILD_DIR)/features/broadsheet/broadsheet.o \
 	$(BUILD_DIR)/features/mailer/mailer.o \
@@ -44,6 +45,7 @@ SAN_FW_OBJS := \
 SAN_FEAT_OBJS := \
 	$(SAN_DIR)/features/prime_radar/prime_radar.o \
 	$(SAN_DIR)/features/sam_radar/sam_radar.o \
+	$(SAN_DIR)/features/federal_radar/federal_radar.o \
 	$(SAN_DIR)/features/vetting_engine/vetting_engine.o \
 	$(SAN_DIR)/features/broadsheet/broadsheet.o \
 	$(SAN_DIR)/features/mailer/mailer.o \
@@ -54,6 +56,7 @@ SAN_TEST_OBJS := $(SAN_DIR)/tests/test_daily_brief.o
 ALL_FEAT_INCS := \
 	-Isrc/features/prime_radar \
 	-Isrc/features/sam_radar \
+	-Isrc/features/federal_radar \
 	-Isrc/features/vetting_engine \
 	-Isrc/features/broadsheet \
 	-Isrc/features/mailer \
@@ -97,6 +100,10 @@ $(BUILD_DIR)/features/prime_radar/prime_radar.o: src/features/prime_radar/prime_
 $(BUILD_DIR)/features/sam_radar/sam_radar.o: src/features/sam_radar/sam_radar.cpp src/features/sam_radar/sam_radar.hpp src/framework/domain.hpp src/framework/http_client.hpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $(FW_INC) -Isrc/features/sam_radar -c $< -o $@
+
+$(BUILD_DIR)/features/federal_radar/federal_radar.o: src/features/federal_radar/federal_radar.cpp src/features/federal_radar/federal_radar.hpp src/framework/domain.hpp src/framework/http_client.hpp src/framework/json.hpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(FW_INC) -Isrc/features/federal_radar -c $< -o $@
 
 $(BUILD_DIR)/features/vetting_engine/vetting_engine.o: src/features/vetting_engine/vetting_engine.cpp src/features/vetting_engine/vetting_engine.hpp src/framework/domain.hpp
 	@mkdir -p $(dir $@)
@@ -153,6 +160,10 @@ $(SAN_DIR)/features/prime_radar/prime_radar.o: src/features/prime_radar/prime_ra
 $(SAN_DIR)/features/sam_radar/sam_radar.o: src/features/sam_radar/sam_radar.cpp src/features/sam_radar/sam_radar.hpp src/framework/domain.hpp src/framework/http_client.hpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(SANFLAGS) $(FW_INC) -Isrc/features/sam_radar -c $< -o $@
+
+$(SAN_DIR)/features/federal_radar/federal_radar.o: src/features/federal_radar/federal_radar.cpp src/features/federal_radar/federal_radar.hpp src/framework/domain.hpp src/framework/http_client.hpp src/framework/json.hpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(SANFLAGS) $(FW_INC) -Isrc/features/federal_radar -c $< -o $@
 
 $(SAN_DIR)/features/vetting_engine/vetting_engine.o: src/features/vetting_engine/vetting_engine.cpp src/features/vetting_engine/vetting_engine.hpp src/framework/domain.hpp
 	@mkdir -p $(dir $@)

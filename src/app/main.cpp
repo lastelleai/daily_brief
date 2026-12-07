@@ -2,6 +2,7 @@
 #include "broadsheet.hpp"
 #include "config.hpp"
 #include "domain.hpp"
+#include "federal_radar.hpp"
 #include "mailer.hpp"
 #include "pitch_builder.hpp"
 #include "prime_radar.hpp"
@@ -13,7 +14,6 @@
 #include <fstream>
 #include <iostream>
 #include <map>
-#include <string>
 
 namespace {
 
@@ -174,6 +174,8 @@ int cmd_scan(const std::vector<std::string>& args) {
     }
 
     if (!opt.prime_only) {
+        std::vector<brief::SamRecord> direct_rows;
+
         std::string sam_key = brief::read_runtime_env("SAM_API_KEY");
         if (sam_key.empty()) {
             notes.push_back("SAM_API_KEY not set in runtime environment - skipped live SAM.gov notices.");
@@ -185,45 +187,68 @@ int cmd_scan(const std::vector<std::string>& args) {
                 s_opt.limit_per_naics = opt.limit;
                 s_opt.anchor_date = today;
                 s_opt.has_anchor_date = true;
-                auto rows = brief::fetch_sam_opportunities(cfg.targeting, s_opt);
-                stats.sam_fetched = static_cast<int>(rows.size());
-                for (auto& row : rows) {
-                    brief::ScoreResult res = brief::evaluate_sam_opportunity(row, cfg, today);
-                    if (res.excluded) {
-                        ++stats.sam_rejected;
-                        size_t colon = res.rejection_reason.find(':');
-                        std::string key =
-                            colon != std::string::npos ? res.rejection_reason.substr(0, colon) : res.rejection_reason;
-                        ++rejection_counts[key];
-                        continue;
-                    }
-                    row.vet_pathway = res.pathway;
-                    row.vet_speed = res.speed;
-                    row.vet_lanes = res.lanes;
-                    row.match_provenance = res.match_provenance;
-
-                    brief::UpsertInput up;
-                    up.record_id = row.record_id;
-                    up.record_type = "sam";
-                    up.title = row.title;
-                    up.agency = row.agency;
-                    up.naics_code = row.naics_code;
-                    up.amount = row.award_amount;
-                    up.recipient_or_set_aside = !row.set_aside_desc.empty()
-                                                    ? row.set_aside_desc
-                                                    : (!row.set_aside_code.empty() ? row.set_aside_code : "Open");
-                    up.deadline_or_date = !row.response_deadline.empty() ? row.response_deadline : row.posted_date;
-                    up.url = row.url;
-                    up.score = res.score;
-                    up.tier = res.tier;
-                    up.reasons = res.reasons;
-                    up.payload = brief::sam_record_to_json(row);
-                    bool is_new = store.upsert_record(up);
-                    if (is_new && res.score >= min_score) ++sam_new;
-                }
+                auto sam_rows = brief::fetch_sam_opportunities(cfg.targeting, s_opt);
+                direct_rows.insert(direct_rows.end(), std::make_move_iterator(sam_rows.begin()),
+                                   std::make_move_iterator(sam_rows.end()));
             } catch (const std::exception& ex) {
                 notes.push_back(std::string("SAM.gov Opportunities warning: ") + ex.what());
             }
+        }
+
+        try {
+            brief::FederalFetchOptions f_opt;
+            f_opt.limit = opt.limit;
+            auto diu_rows = brief::fetch_diu_solicitations(f_opt);
+            direct_rows.insert(direct_rows.end(), std::make_move_iterator(diu_rows.begin()),
+                               std::make_move_iterator(diu_rows.end()));
+        } catch (const std::exception& ex) {
+            notes.push_back(std::string("DIU Open CSO warning: ") + ex.what());
+        }
+
+        try {
+            brief::FederalFetchOptions f_opt;
+            f_opt.limit = opt.limit;
+            auto grant_rows = brief::fetch_grants_gov_opportunities(f_opt);
+            direct_rows.insert(direct_rows.end(), std::make_move_iterator(grant_rows.begin()),
+                               std::make_move_iterator(grant_rows.end()));
+        } catch (const std::exception& ex) {
+            notes.push_back(std::string("Grants.gov R&D BAA warning: ") + ex.what());
+        }
+
+        stats.sam_fetched = static_cast<int>(direct_rows.size());
+        for (auto& row : direct_rows) {
+            brief::ScoreResult res = brief::evaluate_sam_opportunity(row, cfg, today);
+            if (res.excluded) {
+                ++stats.sam_rejected;
+                size_t colon = res.rejection_reason.find(':');
+                std::string key =
+                    colon != std::string::npos ? res.rejection_reason.substr(0, colon) : res.rejection_reason;
+                ++rejection_counts[key];
+                continue;
+            }
+            row.vet_pathway = res.pathway;
+            row.vet_speed = res.speed;
+            row.vet_lanes = res.lanes;
+            row.match_provenance = res.match_provenance;
+
+            brief::UpsertInput up;
+            up.record_id = row.record_id;
+            up.record_type = "sam";
+            up.title = row.title;
+            up.agency = row.agency;
+            up.naics_code = row.naics_code;
+            up.amount = row.award_amount;
+            up.recipient_or_set_aside = !row.set_aside_desc.empty()
+                                            ? row.set_aside_desc
+                                            : (!row.set_aside_code.empty() ? row.set_aside_code : "Open");
+            up.deadline_or_date = !row.response_deadline.empty() ? row.response_deadline : row.posted_date;
+            up.url = row.url;
+            up.score = res.score;
+            up.tier = res.tier;
+            up.reasons = res.reasons;
+            up.payload = brief::sam_record_to_json(row);
+            bool is_new = store.upsert_record(up);
+            if (is_new && res.score >= min_score) ++sam_new;
         }
     }
 

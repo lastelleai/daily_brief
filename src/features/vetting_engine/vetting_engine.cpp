@@ -294,8 +294,10 @@ ScoreResult evaluate_sam_opportunity(const SamRecord& record, const AppConfig& c
         return make_rejection({"Incumbent-wired / sole-source intent: " + wired.front().phrase});
     }
 
-    bool is_rfi = (ptype == "r" || ptype == "sources sought" || ptype == "p" || ptype == "presolicitation" ||
-                   ptype == "s" || ptype == "special notice");
+    bool is_rfi =
+        (ptype == "r" || ptype == "sources sought" || ptype == "p" || ptype == "presolicitation" || ptype == "s" ||
+         ptype == "special notice" || ptype.find("commercial solutions opening") != std::string::npos ||
+         ptype.find("baa") != std::string::npos);
     auto parsed_deadline = parse_flexible_date(record.response_deadline);
     if (parsed_deadline.has_value() && !is_award) {
         int days_left = days_between({today, *parsed_deadline});
@@ -394,13 +396,22 @@ ScoreResult evaluate_sam_opportunity(const SamRecord& record, const AppConfig& c
         res.score += 14;
         res.reasons.push_back("Total Small Business set-aside (" +
                               (!set_aside.empty() ? set_aside : record.set_aside_desc) + ")");
+    } else if (contains_case_insensitive({record.set_aside_desc, "small business"})) {
+        res.score += 10;
+        res.reasons.push_back("Small Business eligible R&D program (" + record.set_aside_desc + ")");
     }
 
     if (res.speed == "FAST_TRACK") {
         res.score += 14;
         res.reasons.push_back("FAST_TRACK vehicle/timeline");
     }
-    if (ptype == "r" || ptype == "sources sought") {
+    if (ptype.find("commercial solutions opening") != std::string::npos) {
+        res.score += 14;
+        res.reasons.push_back("DIU Commercial Solutions Opening (rapid OTA prototyping entry)");
+    } else if (ptype.find("baa") != std::string::npos) {
+        res.score += 12;
+        res.reasons.push_back("Federal BAA / R&D opportunity (direct technical proposal entry)");
+    } else if (ptype == "r" || ptype == "sources sought") {
         res.score += 10;
         res.reasons.push_back("Sources Sought / RFI (low-friction 2-page entry & shaping)");
     } else if (is_award) {
@@ -466,9 +477,12 @@ ScoreResult evaluate_prime_award(const PrimeRecord& record, const AppConfig& cfg
     std::string psc = to_upper_ascii(trim_ascii(record.psc_code));
     double amount = record.award_amount;
 
-    if (amount < targeting.prime_min_award_amount) {
+    if (!record.is_idv_parent && amount < targeting.prime_min_award_amount) {
         return make_rejection({"Below FAR 52.219-9 threshold (" + format_money_exact(amount) + " < " +
                                format_money_exact(targeting.prime_min_award_amount) + ")"});
+    }
+    if (record.is_idv_parent && record.sblo_portal_url.empty() && amount < targeting.prime_min_award_amount) {
+        return make_rejection({"Unmapped parent IDV without obligated award value"});
     }
     if (targeting.prime_max_award_amount > 0.0 && amount > targeting.prime_max_award_amount) {
         return make_rejection({"Mega-award exceeds configured cap (" + format_money_exact(amount) + ")", "SLOW_BURN"});
@@ -479,7 +493,7 @@ ScoreResult evaluate_prime_award(const PrimeRecord& record, const AppConfig& cfg
     }
 
     std::string haystack = record.recipient_name + " " + record.description + " " + record.awarding_agency + " " +
-                           record.awarding_sub_agency;
+                           record.awarding_sub_agency + " " + record.contract_type;
     auto hay_tokens = tokenize_normalized(haystack);
 
     auto bad_kw = find_hits_in_tokens({hay_tokens, vet.hard_exclude_keywords});
@@ -489,7 +503,16 @@ ScoreResult evaluate_prime_award(const PrimeRecord& record, const AppConfig& cfg
 
     LaneEvalOutput lane_eval = match_capability_lanes({hay_tokens, naics, psc}, cfg.capability_lanes);
     if (lane_eval.lanes.empty()) {
-        return make_rejection({"Prime award does not match Lastelle AI capability lanes"});
+        bool target_naics_hit =
+            std::find(targeting.naics_codes.begin(), targeting.naics_codes.end(), naics) != targeting.naics_codes.end();
+        bool target_psc_hit = !psc.empty() && std::find(targeting.psc_codes.begin(), targeting.psc_codes.end(), psc) !=
+                                                  targeting.psc_codes.end();
+        if (record.is_idv_parent && !record.sblo_portal_url.empty() && target_naics_hit && target_psc_hit) {
+            lane_eval.lanes.push_back("CUSTOM_GOV_SOFTWARE");
+            lane_eval.provenance.push_back("IDV_PARENT:" + naics + "/" + psc + "[vehicle]");
+        } else {
+            return make_rejection({"Prime award does not match Lastelle AI capability lanes"});
+        }
     }
 
     ScoreResult res;
@@ -498,7 +521,12 @@ ScoreResult evaluate_prime_award(const PrimeRecord& record, const AppConfig& cfg
     res.lanes = std::move(lane_eval.lanes);
     res.match_provenance = std::move(lane_eval.provenance);
 
-    if (amount >= 5000000.0 && amount <= 75000000.0) {
+    if (record.is_idv_parent && amount < targeting.prime_min_award_amount) {
+        res.score += 22;
+        std::string vlabel = !record.contract_type.empty() ? record.contract_type : "IDIQ/GWAC";
+        res.reasons.push_back("Fresh Parent " + vlabel +
+                              " Vehicle Award - early prime teaming roster window before task orders drop");
+    } else if (amount >= 5000000.0 && amount <= 75000000.0) {
         res.score += 24;
         res.reasons.push_back("Prime Quota Sweet Spot (" + format_money_exact(amount) +
                               ") - FAR 52.219-9 SDVOSB mandate & active staffing window");

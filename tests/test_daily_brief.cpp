@@ -2,6 +2,7 @@
 #include "broadsheet.hpp"
 #include "config.hpp"
 #include "domain.hpp"
+#include "federal_radar.hpp"
 #include "mailer.hpp"
 #include "pitch_builder.hpp"
 #include "prime_radar.hpp"
@@ -14,7 +15,6 @@
 #include <cassert>
 #include <filesystem>
 #include <iostream>
-#include <string>
 
 namespace {
 
@@ -151,6 +151,16 @@ void test_vetting_gates_and_lanes(const brief::AppConfig& cfg) {
     assert(!mega_res.excluded);
     assert(mega_res.pathway == "SUBCONTRACT_ONLY");
     assert(mega_res.score >= 70);
+
+    brief::PrimeRecord idv_parent = prime;
+    idv_parent.award_amount = 0.0;
+    idv_parent.is_idv_parent = true;
+    idv_parent.contract_type = "GWAC";
+    idv_parent.description = "THE GSA ALLIANT 3 GWAC PROVIDES IT SERVICES-BASED SOLUTIONS";
+    brief::ScoreResult idv_res = brief::evaluate_prime_award(idv_parent, cfg);
+    assert(!idv_res.excluded);
+    assert(idv_res.pathway == "SUBCONTRACT_ONLY");
+    assert(idv_res.score >= 50);
 }
 
 void test_radars_and_entity_matching(const brief::AppConfig& cfg) {
@@ -186,12 +196,45 @@ void test_radars_and_entity_matching(const brief::AppConfig& cfg) {
     p_opt.anchor_date = {2026, 12, 7};
     p_opt.has_anchor_date = true;
     auto primes = brief::fetch_recent_prime_awards(cfg.targeting, p_opt, mock_prime_http);
-    assert(prime_queries == 2);
+    assert(prime_queries == 3);
     assert(primes.size() == 1);
     assert(primes[0].sblo_prime_name == "Booz Allen Hamilton");
     assert(primes[0].record_id == "PRIME-W12345");
     assert(primes[0].naics_code == "541512");
     assert(primes[0].psc_code == "DJ01");
+
+    brief::HttpTransportFn mock_diu_http = [](const brief::HttpRequest& req) {
+        assert(req.method == "GET");
+        brief::HttpResponse resp;
+        resp.ok = true;
+        resp.status_code = 200;
+        resp.body = R"(<div class="pathway"><a href="/work-with-us/submit-solution/PROJ00667" class="opportunity">)"
+                    R"(<h6 class="mono">Super Intelligence</h6><p>Gambit (Resource Optimized Compute)</p>)"
+                    R"(<p class="mono">Closing: 2026-12-15 23:59:59 US/Eastern Time</p></a></div>)";
+        return resp;
+    };
+    auto diu = brief::fetch_diu_solicitations({}, mock_diu_http);
+    assert(diu.size() == 1);
+    assert(diu[0].record_id == "DIU-PROJ00667");
+    assert(diu[0].response_deadline == "2026-12-15");
+    brief::ScoreResult diu_res = brief::evaluate_sam_opportunity(diu[0], cfg, {2026, 12, 7});
+    assert(!diu_res.excluded);
+    assert(diu_res.score >= 50);
+
+    brief::HttpTransportFn mock_grants_http = [](const brief::HttpRequest& req) {
+        assert(req.method == "POST");
+        brief::HttpResponse resp;
+        resp.ok = true;
+        resp.status_code = 200;
+        resp.body =
+            R"({"data":{"hitCount":1,"oppHits":[{"id":"999001","number":"DE-FOA-0003612","title":"The Genesis Mission: Transforming Science &amp; Energy with AI","agencyCode":"PAMS-SC","agency":"Department of Energy","openDate":"03/17/2026","closeDate":"12/17/2026","oppStatus":"posted"}]}})";
+        return resp;
+    };
+    auto grants = brief::fetch_grants_gov_opportunities({}, mock_grants_http);
+    assert(grants.size() == 1);
+    assert(grants[0].record_id == "GRANT-999001");
+    assert(grants[0].response_deadline == "2026-12-17");
+    assert(grants[0].title.find("&amp;") == std::string::npos);
 
     brief::HttpTransportFn mock_sam_http = [](const brief::HttpRequest& req) {
         assert(req.method == "GET");

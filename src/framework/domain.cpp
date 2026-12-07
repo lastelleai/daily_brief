@@ -318,6 +318,8 @@ lastelle::JsonValue prime_record_to_json(const PrimeRecord& rec) {
     obj["awarding_sub_agency"] = rec.awarding_sub_agency;
     obj["naics_code"] = rec.naics_code;
     obj["psc_code"] = rec.psc_code;
+    obj["contract_type"] = rec.contract_type;
+    obj["is_idv_parent"] = rec.is_idv_parent;
     obj["description"] = rec.description;
     obj["url"] = rec.url;
     obj["sblo_prime_name"] = rec.sblo_prime_name;

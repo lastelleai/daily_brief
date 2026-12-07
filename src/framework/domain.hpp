@@ -123,6 +123,8 @@ struct PrimeRecord {
     std::string awarding_sub_agency;
     std::string naics_code;
     std::string psc_code;
+    std::string contract_type;
+    bool is_idv_parent = false;
     std::string description;
     std::string url;
     std::string sblo_prime_name;
