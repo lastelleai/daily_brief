@@ -161,6 +161,11 @@ void test_radars_and_entity_matching(const brief::AppConfig& cfg) {
 
     brief::HttpTransportFn mock_prime_http = [](const brief::HttpRequest& req) {
         assert(req.method == "POST");
+        lastelle::JsonValue body = lastelle::JsonValue::parse(req.body);
+        const lastelle::JsonValue* filters = body.get("filters");
+        assert(filters != nullptr && filters->is_object());
+        const lastelle::JsonValue* naics = filters->get("naics_codes");
+        assert(naics != nullptr && naics->is_array() && !naics->as_array().empty());
         brief::HttpResponse resp;
         resp.ok = true;
         resp.status_code = 200;

@@ -191,10 +191,6 @@ std::vector<PrimeRecord> fetch_recent_prime_awards(const TargetingConfig& target
     period["start_date"] = format_iso_date(start_dt);
     period["end_date"] = format_iso_date(end_dt);
 
-    lastelle::JsonObject naics_obj;
-    naics_obj["require"] = to_json_array(targeting.naics_codes);
-    naics_obj["exclude"] = lastelle::JsonArray{};
-
     lastelle::JsonObject amt_obj;
     amt_obj["lower_bound"] = targeting.prime_min_award_amount;
     amt_obj["upper_bound"] = targeting.prime_max_award_amount;
@@ -202,7 +198,9 @@ std::vector<PrimeRecord> fetch_recent_prime_awards(const TargetingConfig& target
     lastelle::JsonObject filters;
     filters["time_period"] = lastelle::JsonArray{lastelle::JsonValue(std::move(period))};
     filters["award_type_codes"] = lastelle::JsonArray{"A", "B", "C", "D"};
-    filters["naics_codes"] = lastelle::JsonValue(std::move(naics_obj));
+    if (!targeting.naics_codes.empty()) {
+        filters["naics_codes"] = to_json_array(targeting.naics_codes);
+    }
     filters["award_amounts"] = lastelle::JsonArray{lastelle::JsonValue(std::move(amt_obj))};
     if (!targeting.psc_codes.empty()) {
         filters["psc_codes"] = to_json_array(targeting.psc_codes);
